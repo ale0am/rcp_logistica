@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h4 class="mb-0 fw-bold">Factura: <span class="text-primary">{{ rec['numero_factura'] }}</span></h4>
+        <small class="text-muted">Proveedor: {{ rec['proveedor'] or 'No especificado' }}</small>
+    </div>
+    <div>
+        <a href="/" class="btn btn-outline-secondary">Volver</a>
+        <a href="/exportar/{{ rec['id'] }}" class="btn btn-success fw-bold">Descargar Excel (.xlsx)</a>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-4 border-primary">
+    <div class="card-body">
+        <p class="text-muted mb-3">
+            Escanea la barra, el QR o el SKU del producto. Si el código no está en el Maestro,
+            la estación te avisará y podrás asociarlo a un SKU conocido.
+        </p>
+        <div class="row g-2 align-items-end">
+            <div class="col-md-7">
+                <label class="form-label fw-bold text-primary">Código de barras, QR o SKU</label>
+                <input type="text" id="inputCodigo" class="form-control form-control-lg" placeholder="Escanee aquí..." autofocus>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label fw-bold">Cantidad</label>
+                <input type="number" id="inputCantidad" class="form-control form-control-lg" value="1" min="1">
+            </div>
+            <div class="col-md-3">
+                <button id="btnAgregar" class="btn btn-primary btn-lg w-100 fw-bold">Registrar</button>
+            </div>
+        </div>
+
+        <div id="resultadoEscaneo" class="alert d-none mt-3 mb-0" role="status" aria-live="polite"></div>
+
+        <div id="alertaSinBarra" class="alert alert-warning mt-3 d-none">
+            <p class="mb-2 fw-bold" id="msgSinBarra"></p>
+            <div class="row g-2">
+                <div class="col-md-6">
+                    <input type="text" id="inputSkuAsociar" class="form-control" placeholder="SKU del Maestro (Ej: CONDDHVTN6023)">
+                </div>
+                <div class="col-md-3">
+                    <button id="btnAsociar" class="btn btn-dark w-100">Asociar código y registrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+        <span class="fw-bold">Validación y Clasificación Automática (Exhibición vs. Reposición)</span>
+        <div>
+            <span class="badge bg-exhibir me-2">EXHIBIR (Stock previo = 0)</span>
+            <span class="badge bg-reposicion">REPOSICIÓN (Stock previo mayor o igual a 1)</span>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-bordered align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>MARCA</th>
+                    <th>CÓDIGO SKU</th>
+                    <th>BARRA ESCANEADA</th>
+                    <th>DESCRIPCIÓN</th>
+                    <th class="text-center">FACTURA</th>
+                    <th class="text-center" style="width: 120px;">REGISTRADO</th>
+                    <th class="text-center">VALIDACIÓN</th>
+                    <th class="text-center">INV DISP</th>
+                    <th class="text-center">DIF</th>
+                    <th class="text-end">P/VENTA</th>
+                    <th class="text-end">P.E (PROMO)</th>
+                    <th class="text-center">DESTINO</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in items %}
+                {% set dif = item['inv'] - item['cantidad_recibida'] %}
+                {% set clase_destino = 'bg-exhibir' if dif <= 0 else 'bg-reposicion' %}
+                {% set texto_destino = 'EXHIBIR' if dif <= 0 else 'REPOSICION' %}
+                {% if item['cantidad_facturada'] is none %}
+                    {% set texto_validacion = 'MANUAL' %}
+                    {% set clase_validacion = 'text-bg-secondary' %}
+                {% elif item['cantidad_recibida'] == item['cantidad_facturada'] %}
+                    {% set texto_validacion = 'VALIDADO' %}
+                    {% set clase_validacion = 'text-bg-success' %}
+                {% elif item['cantidad_recibida'] < item['cantidad_facturada'] %}
+                    {% set texto_validacion = 'PENDIENTE' %}
+                    {% set clase_validacion = 'text-bg-warning' %}
+                {% else %}
+                    {% set texto_validacion = 'EXCESO' %}
+                    {% set clase_validacion = 'text-bg-danger' %}
+                {% endif %}
+                <tr>
+                    <td>{{ item['marca'] }}</td>
+                    <td class="{{ clase_destino }}">{{ item['sku'] }}</td>
+                    <td class="small text-muted">{{ item['codigo_escaneado'] }}</td>
+                    <td>{{ item['descripcion'] }}</td>
+                    <td class="text-center">{{ item['cantidad_facturada'] if item['cantidad_facturada'] is not none else '—' }}</td>
+                    <td>
+                        <input type="number" class="form-control form-control-sm text-center fw-bold input-cant-tabla"
+                               data-id="{{ item['id'] }}" value="{{ item['cantidad_recibida'] }}" min="0">
+                    </td>
+                    <td class="text-center"><span class="badge {{ clase_validacion }}">{{ texto_validacion }}</span></td>
+                    <td class="text-center">{{ item['inv'] }}</td>
+                    <td class="text-center {{ clase_destino }}">{{ dif }}</td>
+                    <td class="text-end">${{ "%.2f"|format(item['p_venta']) }}</td>
+                    <td class="text-end text-danger fw-bold">
+                        {{ "$%.2f"|format(item['p_promo']) if item['p_promo'] is not none else '#N/A' }}
+                    </td>
+                    <td class="text-center {{ clase_destino }}">{{ texto_destino }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="12" class="text-center py-4 text-muted">Comienza a pistolear productos de esta factura.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script>
+const recepcionId = {{ rec['id'] }};
+const inputCodigo = document.getElementById('inputCodigo');
+const inputCantidad = document.getElementById('inputCantidad');
+let ultimaBarraNoEncontrada = "";
+let envioEnCurso = false;
+
+function mostrarResultado(mensaje, tipo) {
+    const resultado = document.getElementById('resultadoEscaneo');
+    resultado.className = `alert alert-${tipo} mt-3 mb-0`;
+    resultado.textContent = mensaje;
+}
+
+const socket = io();
+socket.on('connect', () => {
+    socket.emit('join_recepcion', { recepcion_id: recepcionId });
+});
+
+socket.on('actualizacion_tabla', (data) => {
+    if (data.recepcion_id === recepcionId) {
+        if (envioEnCurso) return;
+        const activo = document.activeElement;
+        const editandoOtroCampo = activo && activo.tagName === 'INPUT' && activo.id !== 'inputCodigo';
+        const alertaAbierta = !document.getElementById('alertaSinBarra').classList.contains('d-none');
+        if (!editandoOtroCampo && !alertaAbierta) {
+            location.reload();
+        }
+    }
+});
+
+async function enviarEscaneo() {
+    const codigo = inputCodigo.value.trim();
+    const cantidad = parseInt(inputCantidad.value) || 1;
+    if (!codigo) return;
+
+    envioEnCurso = true;
+    try {
+        const res = await fetch(`/api/escanear/${recepcionId}`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({codigo, cantidad})
+        });
+        const data = await res.json();
+
+        if (data.status === 'ok') {
+            mostrarResultado(data.msg, 'success');
+            document.getElementById('alertaSinBarra').classList.add('d-none');
+            setTimeout(() => location.reload(), 900);
+        } else if (data.status === 'not_found') {
+            ultimaBarraNoEncontrada = codigo;
+            mostrarResultado(data.msg, 'warning');
+            document.getElementById('msgSinBarra').innerText = data.msg;
+            document.getElementById('alertaSinBarra').classList.remove('d-none');
+            document.getElementById('inputSkuAsociar').focus();
+        } else {
+            mostrarResultado(data.msg || 'No se pudo validar el producto.', 'danger');
+            inputCodigo.select();
+        }
+    } catch (error) {
+        mostrarResultado('No se pudo comunicar con el servidor. Verifica la conexión e intenta de nuevo.', 'danger');
+    } finally {
+        envioEnCurso = false;
+    }
+}
+
+inputCodigo.addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        enviarEscaneo();
+    }
+});
+
+document.getElementById('btnAgregar').addEventListener('click', enviarEscaneo);
+
+document.getElementById('btnAsociar').addEventListener('click', async () => {
+    const sku = document.getElementById('inputSkuAsociar').value.trim();
+    const cantidad = parseInt(inputCantidad.value) || 1;
+    if (!sku) return;
+
+    envioEnCurso = true;
+    try {
+        const res = await fetch(`/api/asociar_barra/${recepcionId}`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({barra: ultimaBarraNoEncontrada, sku, cantidad})
+        });
+        const data = await res.json();
+        if (data.status === 'ok') {
+            mostrarResultado(data.msg, 'success');
+            setTimeout(() => location.reload(), 900);
+        } else {
+            mostrarResultado(data.msg, 'danger');
+        }
+    } catch (error) {
+        mostrarResultado('No se pudo comunicar con el servidor. Verifica la conexión e intenta de nuevo.', 'danger');
+    } finally {
+        envioEnCurso = false;
+    }
+});
+
+document.querySelectorAll('.input-cant-tabla').forEach(inp => {
+    inp.addEventListener('change', async () => {
+        const id = inp.dataset.id;
+        const cantidad = parseInt(inp.value) || 0;
+        const res = await fetch(`/api/actualizar_cantidad/${id}`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({cantidad})
+        });
+        if (!res.ok) {
+            const data = await res.json();
+            mostrarResultado(data.msg || 'No se pudo actualizar la cantidad.', 'danger');
+            return;
+        }
+        location.reload();
+    });
+});
+</script>
+{% endblock %}

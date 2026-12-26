@@ -1,0 +1,59 @@
+================================================================
+MANUAL DE RESTAURACION RAPIDA - RCP LOGISTICA
+IP fija del nodo servidor: 10.10.46.80
+URL de acceso interno: http://10.10.46.80:5000
+Ruta maestra en servidor:
+\\10.10.46.21\logistica\ODOO\ODOO\RECEPCIONES
+================================================================
+
+IMPORTANTE:
+No ejecutar app.py ni rcp_logistica.db directamente desde la carpeta
+compartida. El sistema corre en la PC local con IP 10.10.46.80; el
+servidor compartido guarda copias de seguridad. Los Excel exportados
+se descargan en la PC del usuario que pulsa el boton.
+
+PASOS PARA RESTAURAR (FORMATEO O CAMBIO DE PC):
+
+1. Instalar Python 3.11 o superior (64 bits) y marcar "Add Python to PATH".
+
+2. Copiar el codigo fuente desde:
+   \\10.10.46.21\logistica\ODOO\ODOO\RECEPCIONES\01_Codigo_Fuente
+   a D:\rcp_logistica (o C:\rcp_logistica si no hay unidad D:).
+
+3. Copiar el archivo .db mas reciente desde:
+   \\10.10.46.21\logistica\ODOO\ODOO\RECEPCIONES\02_Respaldos_BD
+   a la carpeta local y renombrarlo rcp_logistica.db.
+
+4. En PowerShell, dentro de la carpeta local:
+   python -m venv venv
+   .\venv\Scripts\activate
+   pip install -r requirements.txt
+   (La instalacion incluye pypdf para leer facturas PDF de Consorcio Lux.)
+
+5. Confirmar con ipconfig la IP 10.10.46.80. En PowerShell como
+   administrador, abrir el puerto:
+   New-NetFirewallRule -DisplayName "RCP LOGISTICA 5000" -Direction Inbound -LocalPort 5000 -Protocol TCP -Action Allow
+   Evitar que la PC entre en suspension mientras funciona como servidor.
+
+6. En el PC de trabajo, editar iniciar_rcp.bat y cambiar:
+   set RCP_HOST=127.0.0.1
+   por:
+   set RCP_HOST=0.0.0.0
+   Ejecutar iniciar_rcp.bat y probar desde otra PC:
+   http://10.10.46.80:5000
+
+RECEPCIONES:
+- CONSORCIO LUX: indicar el numero de factura o adjuntar un PDF con texto
+  seleccionable. El sistema precarga SKU y cantidades; cada lectura valida
+  el producto y contabiliza las unidades recibidas contra la factura.
+- FRIOGHOGAR: registrar manualmente numero, codigo de barras/QR/SKU y
+  cantidad. Si el codigo no figura en el Maestro, asociarlo a un SKU existente.
+- Los PDF escaneados como imagen necesitan OCR y no se importan automaticamente.
+
+7. Opcional: agregar un acceso directo de iniciar_rcp.bat a shell:startup
+   y programar respaldo_rcp.bat diariamente en el Programador de tareas,
+   usando la cuenta de Windows que tenga acceso a la carpeta compartida.
+
+El proyecto original se debe guardar sin venv ni archivos .db en:
+\\10.10.46.21\logistica\ODOO\ODOO\RECEPCIONES\01_Codigo_Fuente
+Los respaldos .db van en 02_Respaldos_BD.

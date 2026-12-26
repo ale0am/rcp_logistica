@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-md-5">
+        <div class="card shadow-sm">
+            <div class="card-header bg-dark text-white fw-bold">1. Sincronización de Maestros (Excel Odoo)</div>
+            <div class="card-body">
+                <p class="small text-muted">
+                    Productos en BD: <strong>{{ total_productos }}</strong> |
+                    Promociones activas: <strong>{{ total_promos }}</strong>
+                </p>
+
+                <form action="/cargar_excel" method="POST" enctype="multipart/form-data" class="mb-3">
+                    <input type="hidden" name="tipo" value="maestro">
+                    <label class="form-label fw-semibold">Cargar MAESTRO</label>
+                    <div class="input-group">
+                        <input type="file" name="archivo" class="form-control" accept=".xlsx" required>
+                        <button class="btn btn-primary" type="submit">Importar</button>
+                    </div>
+                </form>
+
+                <form action="/cargar_excel" method="POST" enctype="multipart/form-data">
+                    <input type="hidden" name="tipo" value="promociones">
+                    <label class="form-label fw-semibold">Cargar PROMOCIONES</label>
+                    <div class="input-group">
+                        <input type="file" name="archivo" class="form-control" accept=".xlsx" required>
+                        <button class="btn btn-warning fw-bold" type="submit">Importar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mt-4">
+            <div class="card-header bg-primary text-white fw-bold">2. Registrar Recepción</div>
+            <div class="card-body">
+                <form action="/nueva_recepcion" method="POST" enctype="multipart/form-data" id="formRecepcion">
+                    <div class="mb-3">
+                        <label for="tipoProveedor" class="form-label">Tipo de recepción</label>
+                        <select name="tipo_proveedor" id="tipoProveedor" class="form-select" required>
+                            <option value="">Selecciona el proveedor</option>
+                            <option value="CONSORCIO">CONSORCIO LUX, C.A.</option>
+                            <option value="FRIHOGAR">Frihogar</option>
+                        </select>
+                    </div>
+                    <div class="mb-3 d-none" id="contenedorNombreProveedor">
+                        <label for="nombreProveedor" class="form-label">Nombre de la empresa proveedora</label>
+                        <input type="text" name="proveedor_nombre" id="nombreProveedor" class="form-control"
+                               placeholder="Ej: INVERSIONES H.S.A 2021, C.A">
+                    </div>
+                    <div class="mb-3">
+                        <label for="numeroFactura" class="form-label">Número de factura</label>
+                        <input type="text" name="numero_factura" id="numeroFactura" class="form-control" placeholder="Ej: 00110165">
+                    </div>
+                    <div class="mb-3 d-none" id="contenedorFacturaPdf">
+                        <label for="facturaPdf" class="form-label">Factura PDF (opcional)</label>
+                        <input type="file" name="factura_pdf" id="facturaPdf" class="form-control" accept=".pdf,application/pdf">
+                        <div class="form-text">Al cargarla se completan el número de factura y las cantidades automáticamente.</div>
+                    </div>
+                    <p class="small text-muted" id="ayudaProveedor">Selecciona un proveedor para ver el flujo de recepción.</p>
+                    <button type="submit" class="btn btn-success w-100 fw-bold">Abrir estación de recepción</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-7">
+        <div class="card shadow-sm">
+            <div class="card-header bg-dark text-white fw-bold">Historial de Facturas Recepcionadas</div>
+            <div class="card-body p-0">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>N° Factura</th>
+                            <th>Proveedor</th>
+                            <th>Fecha</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in recepciones %}
+                        <tr>
+                            <td class="fw-bold">{{ r['numero_factura'] }}</td>
+                            <td>{{ r['proveedor'] or '-' }}</td>
+                            <td>{{ r['fecha'] }}</td>
+                            <td class="text-end">
+                                <a href="/recepcion/{{ r['id'] }}" class="btn btn-sm btn-outline-primary">Pistolear / Ver</a>
+                                <a href="/exportar/{{ r['id'] }}" class="btn btn-sm btn-success">Descargar Excel</a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="4" class="text-center py-4 text-muted">Aún no hay facturas registradas.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const tipoProveedor = document.getElementById('tipoProveedor');
+const contenedorNombreProveedor = document.getElementById('contenedorNombreProveedor');
+const nombreProveedor = document.getElementById('nombreProveedor');
+const numeroFactura = document.getElementById('numeroFactura');
+const contenedorFacturaPdf = document.getElementById('contenedorFacturaPdf');
+const facturaPdf = document.getElementById('facturaPdf');
+const ayudaProveedor = document.getElementById('ayudaProveedor');
+
+function actualizarFlujoRecepcion() {
+    const esConsorcio = tipoProveedor.value === 'CONSORCIO';
+    const esFrihogar = tipoProveedor.value === 'FRIHOGAR';
+    contenedorFacturaPdf.classList.toggle('d-none', !esConsorcio);
+    contenedorNombreProveedor.classList.toggle('d-none', !esFrihogar);
+    facturaPdf.disabled = !esConsorcio;
+    if (!esConsorcio) facturaPdf.value = '';
+    nombreProveedor.required = esFrihogar;
+    numeroFactura.required = !facturaPdf.files.length;
+    ayudaProveedor.textContent = esConsorcio
+        ? 'Consorcio Lux: escribe el número de factura o carga el PDF para precargar sus productos y cantidades.'
+        : esFrihogar
+            ? 'Frihogar: indica la empresa proveedora y registra manualmente cada producto con su código de barras, QR o SKU y la cantidad.'
+            : 'Selecciona un proveedor para ver el flujo de recepción.';
+}
+
+tipoProveedor.addEventListener('change', actualizarFlujoRecepcion);
+facturaPdf.addEventListener('change', actualizarFlujoRecepcion);
+document.getElementById('formRecepcion').addEventListener('submit', (event) => {
+    if (!numeroFactura.value.trim() && !facturaPdf.files.length) {
+        event.preventDefault();
+        numeroFactura.required = true;
+        numeroFactura.focus();
+        numeroFactura.reportValidity();
+    }
+});
+actualizarFlujoRecepcion();
+</script>
+{% endblock %}
