@@ -1,5 +1,6 @@
 import io
 import os
+import sqlite3
 
 from flask import Flask, flash, jsonify, redirect, render_template, request, send_file, url_for
 from flask_socketio import SocketIO, join_room
@@ -61,6 +62,70 @@ def cargar_excel():
     except Exception as e:
         flash(f"Error al procesar el archivo: {str(e)}", "danger")
 
+    return redirect(url_for("index"))
+
+
+@app.route("/recepcion/<int:recepcion_id>/editar", methods=["POST"])
+def editar_recepcion(recepcion_id):
+    numero_factura = request.form.get("numero_factura", "").strip()
+    proveedor = request.form.get("proveedor", "").strip()
+    if not numero_factura or not proveedor:
+        flash("El número de factura y el proveedor son obligatorios.", "warning")
+        return redirect(url_for("index"))
+
+    conn = get_db()
+    try:
+        recepcion = conn.execute(
+            "SELECT id FROM recepciones WHERE id = ?", (recepcion_id,)
+        ).fetchone()
+        if not recepcion:
+            flash("La factura que intentas editar ya no existe.", "danger")
+            return redirect(url_for("index"))
+
+        try:
+            conn.execute("""
+                UPDATE recepciones
+                SET numero_factura = ?, proveedor = ?
+                WHERE id = ?
+            """, (numero_factura, proveedor, recepcion_id))
+            conn.commit()
+        except sqlite3.IntegrityError:
+            conn.rollback()
+            flash(
+                f"Ya existe una factura con el número {numero_factura}. No se modificó.",
+                "danger"
+            )
+            return redirect(url_for("index"))
+    finally:
+        conn.close()
+
+    flash("Número de factura y proveedor actualizados correctamente.", "success")
+    return redirect(url_for("index"))
+
+
+@app.route("/recepcion/<int:recepcion_id>/eliminar", methods=["POST"])
+def eliminar_recepcion(recepcion_id):
+    conn = get_db()
+    try:
+        with conn:
+            recepcion = conn.execute(
+                "SELECT numero_factura FROM recepciones WHERE id = ?", (recepcion_id,)
+            ).fetchone()
+            if not recepcion:
+                flash("La factura que intentas eliminar ya no existe.", "warning")
+                return redirect(url_for("index"))
+
+            conn.execute(
+                "DELETE FROM detalle_recepcion WHERE recepcion_id = ?", (recepcion_id,)
+            )
+            conn.execute("DELETE FROM recepciones WHERE id = ?", (recepcion_id,))
+    finally:
+        conn.close()
+
+    flash(
+        f"Factura {recepcion['numero_factura']} y sus productos/escaneos eliminados.",
+        "success"
+    )
     return redirect(url_for("index"))
 
 

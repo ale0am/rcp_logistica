@@ -67,7 +67,14 @@
 
     <div class="col-md-7">
         <div class="card shadow-sm">
-            <div class="card-header bg-dark text-white fw-bold">Historial de Facturas Recepcionadas</div>
+            <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                <span class="fw-bold">Historial de Facturas Recepcionadas</span>
+                <button type="button" class="btn btn-sm btn-outline-light" id="botonAdministrarFacturas"
+                        aria-label="Editar o eliminar facturas" title="Editar o eliminar facturas"
+                        aria-pressed="false">
+                    <span aria-hidden="true">✎</span>
+                </button>
+            </div>
             <div class="card-body p-0">
                 <table class="table table-hover mb-0">
                     <thead class="table-light">
@@ -81,12 +88,37 @@
                     <tbody>
                         {% for r in recepciones %}
                         <tr>
-                            <td class="fw-bold">{{ r['numero_factura'] }}</td>
-                            <td>{{ r['proveedor'] or '-' }}</td>
+                            <td class="fw-bold">
+                                <span class="valor-factura">{{ r['numero_factura'] }}</span>
+                                <input type="text" class="form-control form-control-sm campo-edicion-factura d-none"
+                                       name="numero_factura" form="editarRecepcion{{ r['id'] }}"
+                                       value="{{ r['numero_factura'] }}" required>
+                            </td>
+                            <td>
+                                <span class="valor-factura">{{ r['proveedor'] or '-' }}</span>
+                                <input type="text" class="form-control form-control-sm campo-edicion-factura d-none"
+                                       name="proveedor" form="editarRecepcion{{ r['id'] }}"
+                                       value="{{ r['proveedor'] or '' }}" required>
+                            </td>
                             <td>{{ r['fecha'] }}</td>
                             <td class="text-end">
                                 <a href="/recepcion/{{ r['id'] }}" class="btn btn-sm btn-outline-primary">Pistolear / Ver</a>
                                 <a href="/exportar/{{ r['id'] }}" class="btn btn-sm btn-success">Descargar Excel</a>
+                                <form id="editarRecepcion{{ r['id'] }}"
+                                      action="{{ url_for('editar_recepcion', recepcion_id=r['id']) }}"
+                                      method="POST" class="d-inline"></form>
+                                <button type="submit" form="editarRecepcion{{ r['id'] }}"
+                                        class="btn btn-sm btn-primary control-administracion d-none">
+                                    Guardar
+                                </button>
+                                <form action="{{ url_for('eliminar_recepcion', recepcion_id=r['id']) }}"
+                                      method="POST" class="d-inline control-eliminacion d-none"
+                                      onsubmit="return confirm('¿Eliminar esta factura y todos sus productos y escaneos asociados? Esta acción no se puede deshacer.');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Eliminar</button>
+                                </form>
+                                <button type="button" class="btn btn-sm btn-outline-secondary control-administracion d-none restablecerEdicionFactura">
+                                    Restablecer
+                                </button>
                             </td>
                         </tr>
                         {% else %}
@@ -109,6 +141,37 @@ const numeroFactura = document.getElementById('numeroFactura');
 const contenedorFacturaPdf = document.getElementById('contenedorFacturaPdf');
 const facturaPdf = document.getElementById('facturaPdf');
 const ayudaProveedor = document.getElementById('ayudaProveedor');
+const botonAdministrarFacturas = document.getElementById('botonAdministrarFacturas');
+
+function cambiarModoAdministracionFacturas(activo) {
+    botonAdministrarFacturas.setAttribute('aria-pressed', String(activo));
+    const descripcionBoton = activo ? 'Finalizar edición' : 'Editar o eliminar facturas';
+    botonAdministrarFacturas.setAttribute('aria-label', descripcionBoton);
+    botonAdministrarFacturas.title = descripcionBoton;
+    document.querySelectorAll('.valor-factura').forEach((elemento) => {
+        elemento.classList.toggle('d-none', activo);
+    });
+    document.querySelectorAll('.campo-edicion-factura').forEach((campo) => {
+        if (!activo) campo.value = campo.defaultValue;
+        campo.classList.toggle('d-none', !activo);
+    });
+    document.querySelectorAll('.control-administracion, .control-eliminacion').forEach((control) => {
+        control.classList.toggle('d-none', !activo);
+    });
+}
+
+botonAdministrarFacturas.addEventListener('click', () => {
+    const activo = botonAdministrarFacturas.getAttribute('aria-pressed') !== 'true';
+    cambiarModoAdministracionFacturas(activo);
+});
+
+document.querySelectorAll('.restablecerEdicionFactura').forEach((boton) => {
+    boton.addEventListener('click', () => {
+        boton.closest('tr').querySelectorAll('.campo-edicion-factura').forEach((campo) => {
+            campo.value = campo.defaultValue;
+        });
+    });
+});
 
 function actualizarFlujoRecepcion() {
     const esConsorcio = tipoProveedor.value === 'CONSORCIO';
