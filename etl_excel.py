@@ -1,4 +1,5 @@
 import io
+import unicodedata
 
 import openpyxl
 import pandas as pd
@@ -25,22 +26,65 @@ def limpiar_numero(val):
         return 0.0
 
 
+def _normalizar_encabezado(valor):
+    texto = unicodedata.normalize("NFKD", str(valor))
+    texto = "".join(caracter for caracter in texto if not unicodedata.combining(caracter))
+    return "".join(caracter for caracter in texto.casefold() if caracter.isalnum())
+
+
+def _seleccionar_hoja(xls, coincide, nombre_preferido, error_sin_hoja, error_ambiguo):
+    hojas_validas = []
+    for nombre_hoja in xls.sheet_names:
+        encabezados = pd.read_excel(xls, sheet_name=nombre_hoja, nrows=0).columns
+        columnas = {_normalizar_encabezado(columna) for columna in encabezados}
+        if coincide(columnas):
+            hojas_validas.append(nombre_hoja)
+
+    hoja_preferida = next(
+        (nombre for nombre in hojas_validas
+         if _normalizar_encabezado(nombre) == _normalizar_encabezado(nombre_preferido)),
+        None
+    )
+    if hoja_preferida:
+        return hoja_preferida
+    if len(hojas_validas) == 1:
+        return hojas_validas[0]
+    if not hojas_validas:
+        raise ValueError(error_sin_hoja)
+    raise ValueError(error_ambiguo)
+
+
 def importar_maestro(file_stream):
-    """Importa la hoja MAESTRO desde memoria sin guardar el Excel en disco."""
-    df = pd.read_excel(file_stream, sheet_name="MAESTRO", dtype=str)
+    """Importa los productos desde Excel identificando la hoja por sus encabezados."""
+    with pd.ExcelFile(file_stream) as xls:
+        hoja_maestro = _seleccionar_hoja(
+            xls,
+            lambda columnas: "internalreference" in columnas,
+            "MAESTRO",
+            "No se encontró una hoja con la columna obligatoria 'Internal Reference'.",
+            "Hay varias hojas con la columna 'Internal Reference'; "
+            "deja una sola o nombra la hoja de productos 'MAESTRO'."
+        )
+        df = pd.read_excel(xls, sheet_name=hoja_maestro, dtype=str)
+
+    columnas = {
+        _normalizar_encabezado(columna): columna
+        for columna in df.columns
+    }
+
     conn = get_db()
     cursor = conn.cursor()
 
     registros = []
     for _, row in df.iterrows():
-        sku = limpiar_texto(row.get("Internal Reference"))
+        sku = limpiar_texto(row.get(columnas["internalreference"]))
         if not sku:
             continue
-        barras = limpiar_texto(row.get("Código de barras"))
-        qr = limpiar_texto(row.get("Código QR"))
-        marca = limpiar_texto(row.get("Marca"))
-        nombre = limpiar_texto(row.get("Name"))
-        cant = int(limpiar_numero(row.get("Cantidad Disponible", 0)))
+        barras = limpiar_texto(row.get(columnas.get("codigodebarras")))
+        qr = limpiar_texto(row.get(columnas.get("codigoqr")))
+        marca = limpiar_texto(row.get(columnas.get("marca")))
+        nombre = limpiar_texto(row.get(columnas.get("name")))
+        cant = int(limpiar_numero(row.get(columnas.get("cantidaddisponible"), 0)))
         registros.append((sku, barras, qr, marca, nombre, cant))
 
     cursor.executemany("""
@@ -60,23 +104,36 @@ def importar_maestro(file_stream):
 
 
 def importar_promociones(file_stream):
-    """Importa la hoja PROMOCIONES desde memoria sin guardar el Excel en disco."""
-    xls = pd.ExcelFile(file_stream)
-    if "PROMOCIONES" not in xls.sheet_names:
-        raise ValueError("El archivo debe contener una hoja llamada PROMOCIONES.")
+    """Importa promociones desde Excel identificando la hoja por sus encabezados."""
+    with pd.ExcelFile(file_stream) as xls:
+        hoja_promociones = _seleccionar_hoja(
+            xls,
+            lambda columnas: "codigo" in columnas
+            and any("precio" in columna for columna in columnas),
+            "PROMOCIONES",
+            "No se encontró una hoja con las columnas obligatorias 'CODIGO' y 'PRECIO'.",
+            "Hay varias hojas con las columnas 'CODIGO' y 'PRECIO'; "
+            "deja una sola o nombra la hoja de promociones 'PROMOCIONES'."
+        )
+        df_promo = pd.read_excel(xls, sheet_name=hoja_promociones, dtype=str)
 
-    df_promo = pd.read_excel(xls, sheet_name="PROMOCIONES", dtype=str)
-    cols_precio = [c for c in df_promo.columns if "PRECIO" in str(c).upper()]
-    if "CODIGO" not in df_promo.columns or not cols_precio:
-        raise ValueError("La hoja PROMOCIONES debe incluir las columnas CODIGO y PRECIO.")
+    columnas = {
+        _normalizar_encabezado(columna): columna
+        for columna in df_promo.columns
+    }
+    col_codigo = columnas["codigo"]
+    col_descripcion = columnas.get("descripcion")
+    col_precio = next(
+        columna for columna in df_promo.columns
+        if "precio" in _normalizar_encabezado(columna)
+    )
 
-    col_precio = cols_precio[0]
     promos = []
     for _, row in df_promo.iterrows():
-        sku = limpiar_texto(row.get("CODIGO"))
+        sku = limpiar_texto(row.get(col_codigo))
         if not sku:
             continue
-        desc = limpiar_texto(row.get("DESCRIPCION"))
+        desc = limpiar_texto(row.get(col_descripcion))
         p_promo = limpiar_numero(row.get(col_precio, 0))
         promos.append((sku, desc, p_promo))
 

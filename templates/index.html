@@ -17,6 +17,7 @@
                         <input type="file" name="archivo" class="form-control" accept=".xlsx" required>
                         <button class="btn btn-primary" type="submit">Importar</button>
                     </div>
+                    <div class="form-text">Se detecta la hoja por la columna Internal Reference; las columnas adicionales se ignoran.</div>
                 </form>
 
                 <form action="/cargar_excel" method="POST" enctype="multipart/form-data">
@@ -26,6 +27,7 @@
                         <input type="file" name="archivo" class="form-control" accept=".xlsx" required>
                         <button class="btn btn-warning fw-bold" type="submit">Importar</button>
                     </div>
+                    <div class="form-text">Se detecta la hoja por las columnas CODIGO y PRECIO, aunque tenga otro nombre.</div>
                 </form>
             </div>
         </div>
